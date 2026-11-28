@@ -3,6 +3,7 @@ from __future__ import annotations
 import argparse
 import json
 import logging
+import os
 import sys
 from datetime import datetime, timezone
 from decimal import Decimal
@@ -106,17 +107,18 @@ def run_monitor(settings: Settings) -> int:
         )
 
     orders = parse_orders(snapshot.order_rows)
-    snapshot_path = settings.state_path.parent / f"snapshot-{settings.portfolio_id}.json"
-    snapshot_path.write_text(
-        json.dumps({
-            "portfolio_id": settings.portfolio_id,
-            "observed_at": datetime.now(timezone.utc).isoformat(),
-            "total": snapshot.total,
-            "index_value": snapshot.index_value,
-            "records": snapshot.order_rows,
-        }, ensure_ascii=False),
-        encoding="utf-8",
-    )
+    if os.environ.get("Q3_PUBLISH_SNAPSHOT") == "1":
+        snapshot_path = settings.state_path.parent / f"snapshot-{settings.portfolio_id}.json"
+        snapshot_path.write_text(
+            json.dumps({
+                "portfolio_id": settings.portfolio_id,
+                "observed_at": datetime.now(timezone.utc).isoformat(),
+                "total": snapshot.total,
+                "index_value": snapshot.index_value,
+                "records": snapshot.order_rows,
+            }, ensure_ascii=False),
+            encoding="utf-8",
+        )
     now = _now(settings.timezone)
     fingerprints = [order.fingerprint for order in orders]
     latest_order = max(
