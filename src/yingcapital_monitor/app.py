@@ -107,18 +107,26 @@ def run_monitor(settings: Settings) -> int:
         )
 
     orders = parse_orders(snapshot.order_rows)
+    snapshot_data = {
+        "portfolio_id": settings.portfolio_id,
+        "observed_at": datetime.now(timezone.utc).isoformat(),
+        "total": snapshot.total,
+        "index_value": snapshot.index_value,
+        "records": snapshot.order_rows,
+    }
+    run_id = os.environ.get("GITHUB_RUN_ID")
+    if run_id:
+        report_path = settings.state_path.parent / f"reports-{settings.portfolio_id}.json"
+        reports = json.loads(report_path.read_text(encoding="utf-8")) if report_path.exists() else []
+        if not isinstance(reports, list):
+            raise ValueError("采集结果历史格式无效")
+        attempt = int(os.environ.get("GITHUB_RUN_ATTEMPT", "1"))
+        reports = [item for item in reports if (str(item.get("run_id")), item.get("attempt")) != (run_id, attempt)]
+        reports.append({"run_id": run_id, "attempt": attempt, "snapshot": snapshot_data})
+        report_path.write_text(json.dumps(reports[-40:], ensure_ascii=False), encoding="utf-8")
     if os.environ.get("Q3_PUBLISH_SNAPSHOT") == "1":
         snapshot_path = settings.state_path.parent / f"snapshot-{settings.portfolio_id}.json"
-        snapshot_path.write_text(
-            json.dumps({
-                "portfolio_id": settings.portfolio_id,
-                "observed_at": datetime.now(timezone.utc).isoformat(),
-                "total": snapshot.total,
-                "index_value": snapshot.index_value,
-                "records": snapshot.order_rows,
-            }, ensure_ascii=False),
-            encoding="utf-8",
-        )
+        snapshot_path.write_text(json.dumps(snapshot_data, ensure_ascii=False), encoding="utf-8")
     now = _now(settings.timezone)
     fingerprints = [order.fingerprint for order in orders]
     latest_order = max(
