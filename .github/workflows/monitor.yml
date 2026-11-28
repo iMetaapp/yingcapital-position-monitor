@@ -50,6 +50,11 @@ jobs:
             echo "No state branch yet; each trader will create an independent baseline."
           fi
 
+      - name: Count collection rounds
+        if: ${{ !inputs.test_notification }}
+        run: |
+          python3 -c 'import json, os, pathlib; p=pathlib.Path(".runtime/0.json"); n=(json.loads(p.read_text()).get("round", 0) if p.exists() else 0)+1; p.write_text(json.dumps({"round":n})); open(os.environ["GITHUB_ENV"], "a").write("Q3_PUBLISH_SNAPSHOT="+("1" if n%2 == 0 else "0")+"\n")'
+
       - name: Monitor latest operation records
         id: monitor
         if: ${{ !inputs.test_notification }}
