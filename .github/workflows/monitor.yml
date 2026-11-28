@@ -38,7 +38,7 @@ jobs:
           mkdir -p .runtime
           if git fetch origin monitor-state:refs/remotes/origin/monitor-state; then
             while IFS= read -r state_file; do
-              if [[ "${state_file}" =~ ^(snapshot-)?[0-9]+\.json$ ]]; then
+              if [[ "${state_file}" =~ ^(snapshot-|reports-)?[0-9]+\.json$ ]]; then
                 git show "origin/monitor-state:${state_file}" > ".runtime/${state_file}"
               fi
             done < <(git ls-tree -r --name-only origin/monitor-state)
