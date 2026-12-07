@@ -43,6 +43,8 @@ class MonitorState:
     last_order_time: int | None = None
     latest_order_fingerprint: str | None = None
     api_index_value: str | None = None
+    q3_complete_end_ms: int | None = None
+    q3_window_ms: int | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -54,6 +56,8 @@ class MonitorState:
             "last_order_time": self.last_order_time,
             "latest_order_fingerprint": self.latest_order_fingerprint,
             "api_index_value": self.api_index_value,
+            "q3_complete_end_ms": self.q3_complete_end_ms,
+            "q3_window_ms": self.q3_window_ms,
             "seen_order_fingerprints": self.seen_order_fingerprints,
             "pending": [item.to_dict() for item in self.pending],
         }
@@ -82,6 +86,8 @@ class MonitorState:
             last_order_time=raw.get("last_order_time"),
             latest_order_fingerprint=raw.get("latest_order_fingerprint"),
             api_index_value=raw.get("api_index_value"),
+            q3_complete_end_ms=raw.get("q3_complete_end_ms"),
+            q3_window_ms=raw.get("q3_window_ms"),
             seen_order_fingerprints=[str(item) for item in fingerprints],
             pending=[
                 PendingNotification.from_dict(item)
