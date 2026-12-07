@@ -27,6 +27,9 @@ class BinanceOperationsSnapshot:
     order_rows: list[dict[str, Any]]
     total: int
     index_value: str | None
+    start_time_ms: int | None = None
+    end_time_ms: int | None = None
+    coverage_complete: bool | None = None
 
 
 class BinanceClient:
@@ -100,6 +103,63 @@ class BinanceClient:
                 time.sleep(2 ** (attempt - 1))
 
         raise BinanceError(f"币安接口请求失败：{last_error}") from last_error
+
+    def fetch_operations_window(
+        self, start_ms: int, end_ms: int, *, page_size: int = 100, max_pages: int = 3
+    ) -> BinanceOperationsSnapshot:
+        if not 0 < start_ms < end_ms:
+            raise ValueError("操作记录时间范围无效")
+        detail = self._request("GET", "lead-portfolio/detail")
+        if not isinstance(detail, dict) or str(detail.get("leadPortfolioId")) != self.portfolio_id:
+            raise BinanceError("币安返回了不匹配的项目 ID")
+        rows: list[dict[str, Any]] = []
+        seen_rows: set[str] = set()
+        seen_cursors: set[str] = set()
+        cursor: str | None = None
+        total: int | None = None
+        complete = False
+        for _ in range(max_pages):
+            payload = {
+                "portfolioId": self.portfolio_id, "startTime": start_ms, "endTime": end_ms,
+                "pageSize": page_size,
+            }
+            if cursor is None:
+                payload["pageNumber"] = 1
+            else:
+                payload["indexValue"] = cursor
+            data = self._request("POST", "lead-portfolio/order-history", payload)
+            if not isinstance(data, dict) or not isinstance(data.get("list"), list):
+                raise OperationDataUnavailable("操作记录页格式无效")
+            items = data["list"]
+            if len(items) > page_size or not all(isinstance(row, dict) for row in items):
+                raise OperationDataUnavailable("操作记录行格式无效")
+            value = data.get("total")
+            if isinstance(value, bool) or not (isinstance(value, int) or isinstance(value, str) and value.isdigit()):
+                raise OperationDataUnavailable("币安未返回有效的区间总数")
+            page_total = int(value)
+            if page_total < 0:
+                raise OperationDataUnavailable("币安返回了负数总数")
+            if total is None:
+                total = page_total
+            before = len(seen_rows)
+            for row in items:
+                key = json.dumps(row, sort_keys=True, separators=(",", ":"))
+                if key not in seen_rows:
+                    seen_rows.add(key)
+                    rows.append(row)
+            if total != page_total:
+                break
+            if len(rows) == total:
+                complete = True
+                break
+            next_cursor = data.get("indexValue")
+            if (len(rows) > total or len(rows) == before or not isinstance(next_cursor, str)
+                    or not next_cursor or next_cursor in seen_cursors):
+                break
+            seen_cursors.add(next_cursor)
+            cursor = next_cursor
+        return BinanceOperationsSnapshot(detail, rows, total if total is not None else 0,
+                                         cursor, start_ms, end_ms, complete)
 
     def fetch_operations(
         self,
