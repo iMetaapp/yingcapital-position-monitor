@@ -80,8 +80,31 @@ def run_monitor(settings: Settings) -> int:
     notifier = TelegramNotifier(settings)
     delivery_errors = _deliver_pending(state, settings, notifier)
 
+    run_id = os.environ.get("GITHUB_RUN_ID")
     try:
-        snapshot = BinanceClient(settings.portfolio_id).fetch_operations()
+        client = BinanceClient(settings.portfolio_id)
+        if run_id and settings.portfolio_id == "5075281354358777856":
+            now_ms = int(datetime.now(timezone.utc).timestamp() * 1000)
+            overlap_ms = 15 * 60_000
+            max_window_ms = 60 * 60_000
+            frontier = state.q3_complete_end_ms
+            if not isinstance(frontier, int) or not 0 < frontier <= now_ms:
+                frontier = now_ms - 2 * 60 * 60_000
+            window = state.q3_window_ms
+            if not isinstance(window, int) or not 1_000 <= window <= max_window_ms:
+                window = max_window_ms
+            # Keep the end advancing even when a dense window has been split.
+            start = frontier - min(overlap_ms, window // 2)
+            end = min(now_ms, start + window)
+            snapshot = client.fetch_operations_window(start, end)
+            if snapshot.coverage_complete:
+                state.q3_complete_end_ms = end
+                state.q3_window_ms = None
+            else:
+                state.q3_complete_end_ms = frontier
+                state.q3_window_ms = max(1_000, (end - start) // 2)
+        else:
+            snapshot = client.fetch_operations()
     except OperationDataUnavailable as error:
         LOGGER.error(
             "[%s] 最新操作记录当前不可用；保留独立状态，不生成提醒：%s",
@@ -114,7 +137,9 @@ def run_monitor(settings: Settings) -> int:
         "index_value": snapshot.index_value,
         "records": snapshot.order_rows,
     }
-    run_id = os.environ.get("GITHUB_RUN_ID")
+    if snapshot.start_time_ms is not None:
+        snapshot_data.update(start_time_ms=snapshot.start_time_ms, end_time_ms=snapshot.end_time_ms,
+                             coverage_complete=snapshot.coverage_complete)
     if run_id:
         report_path = settings.state_path.parent / f"reports-{settings.portfolio_id}.json"
         reports = json.loads(report_path.read_text(encoding="utf-8")) if report_path.exists() else []
