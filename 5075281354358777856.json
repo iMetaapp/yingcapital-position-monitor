@@ -1,0 +1,14 @@
+{
+  "version": 3,
+  "portfolio_id": "5075281354358777856",
+  "initialized": true,
+  "initialized_at": "2026-12-25T11:45:22+08:00",
+  "updated_at": "2026-12-26T22:35:01+08:00",
+  "last_order_time": null,
+  "latest_order_fingerprint": null,
+  "api_index_value": null,
+  "q3_complete_end_ms": 1798295701496,
+  "q3_window_ms": null,
+  "seen_order_fingerprints": [],
+  "pending": []
+}
